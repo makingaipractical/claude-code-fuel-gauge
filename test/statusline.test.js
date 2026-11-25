@@ -3251,6 +3251,22 @@ async function run(name, fn) {
         /In-memory owner\s+foreign$/m.test(report) && /fed the gauge here before/.test(report), report);
     });
 
+    // Another window connects the bridge while this one still holds mod-quiet and
+    // the sighting: the fresh read of settings.json wins, so no "left alone".
+    await run('bridge-connected-elsewhere-diagnostics-silent', async (ext) => {
+      empty();
+      const c = ctxWith({ [SEEN]: Date.now() - 2 * 86400000 });
+      ext.activate(c);
+      await settle();
+      fs.mkdirSync(path.join(TMPROOT, '.claude', 'scripts'), { recursive: true });
+      fs.writeFileSync(settingsPath, JSON.stringify({ statusLine: { type: 'command', command: bridgePath() } }, null, 2) + '\n');
+      outputLines.length = 0;
+      await registered['fuel-gauge.showBridgeStatus']();
+      const report = outputLines.join('\n');
+      check('the bridge holds the slot now: Diagnostics does not say the slot is left alone',
+        /In-memory owner\s+mod-quiet$/m.test(report) && !/^Status line\s/m.test(report), report);
+    });
+
     // v4 review finding 2's route (MC-8494): Not now on the Replace question.
     await run('notnow-names-connect-only', async (ext) => {
       fakeClaude('2.1.330');
