@@ -3122,7 +3122,9 @@ async function run(name, fn) {
     await run('ended-mod-session-keeps-sighting', async (ext) => {
       const ws = workDir();
       empty();
-      const old = Date.now() - 3 * 86400000;
+      // Thirty minutes old, inside the hour that spares writes, so only the
+      // session end's `always` can move it to now (v4 review, M11; MC-8494).
+      const old = Date.now() - 30 * 60000;
       const c = ctxWith({ [SEEN]: old });
       ext.activate(c);
       await settle();
@@ -3180,6 +3182,90 @@ async function run(name, fn) {
       const report = outputLines.join('\n');
       check('the mod writes again in this window: Show Diagnostics no longer suggests it was removed',
         !/If you removed the mod/.test(report) && /has written a session file in the last 36 hours/.test(report), report);
+    });
+
+    // v4 review P3 (MC-8494): the scan switches the owner from mod-quiet to mod,
+    // then the session ends and its file is deleted. Diagnostics must not claim a
+    // file from the last 36 hours beside a row that says there is none.
+    await run('mod-session-ends-diagnostics-agree', async (ext) => {
+      const ws = workDir();
+      empty();
+      const c = ctxWith({ [SEEN]: Date.now() - 3 * 86400000 });
+      ext.activate(c);
+      await settle();
+      const event = fireClaudeStart(ws);
+      const file = sessionFile(ws, 'live');
+      fireConfigChange();
+      await settle();
+      outputLines.length = 0;
+      await registered['fuel-gauge.showBridgeStatus']();
+      let report = outputLines.join('\n');
+      check('the scan sees the mod writing: the owner switches from mod-quiet to mod',
+        /In-memory owner\s+mod$/m.test(report), report);
+      fireExecutionEnd(event);
+      await settle();
+      outputLines.length = 0;
+      await registered['fuel-gauge.showBridgeStatus']();
+      report = outputLines.join('\n');
+      check('the session ends: Diagnostics says no mod file and explains the sighting, without contradiction',
+        !fs.existsSync(file) && /no session file from the mod in the last 36 hours/.test(report) &&
+        !/has written a session file in the last 36 hours/.test(report) &&
+        /fed the gauge here before \(last noted/.test(report) && /does not run for this project/.test(report), report);
+    });
+
+    // v4 review TW4 (MC-8494): the mod writes during the Install grace day and is
+    // noted; once its file is gone, Diagnostics speaks of the sighting, not the day.
+    await run('grace-day-sighting-diagnostics', async (ext) => {
+      fakeClaude('2.1.330');
+      const ws = workDir();
+      empty();
+      const c = ctxWith({ 'fuel-gauge.modOffer': 'Install the mod', 'fuel-gauge.modOfferAt': Date.now() - 3600 * 1000 });
+      ext.activate(c);
+      await settle();
+      const file = sessionFile(ws, 'first');
+      fireConfigChange();
+      await settle();
+      fs.rmSync(file);
+      outputLines.length = 0;
+      await registered['fuel-gauge.showBridgeStatus']();
+      const report = outputLines.join('\n');
+      check('noted during the grace day, file gone: the sighting line, not the grace-day line',
+        c.globalState.get(SEEN) > 0 && /fed the gauge here before/.test(report) && !/left alone for a day/.test(report), report);
+    });
+
+    // v4 review TW3 (MC-8494): Connect, then Escape on Replace, in a window that
+    // holds a sighting. The owner is now foreign; the row must still explain.
+    await run('escaped-connect-diagnostics-explains', async (ext) => {
+      fakeClaude('2.1.330');
+      fs.writeFileSync(settingsPath, JSON.stringify({ statusLine: { type: 'command', command: '/x/mine.sh' } }, null, 2) + '\n');
+      const c = ctxWith({ [SEEN]: Date.now() - 2 * 86400000 });
+      ext.activate(c);
+      await settle();
+      answers = [undefined];
+      await registered['fuel-gauge.setupStatusLine']();
+      await settle();
+      outputLines.length = 0;
+      await registered['fuel-gauge.showBridgeStatus']();
+      const report = outputLines.join('\n');
+      check('after an escaped Connect, Diagnostics still says why the slot is left alone',
+        /In-memory owner\s+foreign$/m.test(report) && /fed the gauge here before/.test(report), report);
+    });
+
+    // v4 review finding 2's route (MC-8494): Not now on the Replace question.
+    await run('notnow-names-connect-only', async (ext) => {
+      fakeClaude('2.1.330');
+      const body = JSON.stringify({ statusLine: { type: 'command', command: '/x/mine.sh' } }, null, 2) + '\n';
+      fs.writeFileSync(settingsPath, body);
+      ext.activate(ctx());
+      await settle();
+      answers = ['Not now'];
+      messages.length = 0;
+      await registered['fuel-gauge.setupStatusLine']();
+      await settle();
+      const info = messages.find((m) => /leaving your status line alone/.test(m[1]));
+      check('Not now: slot kept, opted out, and the message names Connect Status Line and not the setting',
+        fs.readFileSync(settingsPath, 'utf-8') === body && configStore.manageStatusLine === false &&
+        info && /Connect Status Line/.test(info[1]) && !/manageStatusLine/.test(info[1]), JSON.stringify(messages));
     });
 
     await run('mod-quiet-age-in-minutes', async (ext) => {

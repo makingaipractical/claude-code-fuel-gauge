@@ -1720,27 +1720,31 @@ function showBridgeStatus() {
     ? `wrote ${modFile.folder}/${modFile.file} ${Math.round((Date.now() - modFile.mtimeMs) / 60000)} min ago`
     : 'no session file from the mod in the last 36 hours');
 
-  // What that means for the status line (#4960, #5316). Both lines take the
-  // owner from the fresh read of settings.json above, so they cannot both
-  // print: the in-memory owner is set at activation and by Connect and Restore,
-  // and goes stale when settings.json changes underneath this window.
+  // What that means for the status line (#4960, #5316). Every line takes the
+  // slot's owner from the fresh read of settings.json above, and whether the
+  // mod is writing from the file check and the stored sighting, never from the
+  // in-memory owner alone: that is set at activation and by Connect and
+  // Restore, and goes stale when a session ends and its file is deleted, or
+  // when settings.json changes underneath this window (MC-8494).
   const freshOwner = read.kind === 'ok' ? classifyStatusLine(read.settings, bridgePath).owner : undefined;
+  const modHolds = statusLineOwner === 'mod' || statusLineOwner === 'mod-quiet' || statusLineOwner === 'mod-installing';
+  const seen = modSeenStore?.get<number>(MOD_SEEN_KEY, 0) || 0;
   if (freshOwner === 'ours' && newestModFile(['fuel-gauge-mod'])) {
     add('Status line', 'the mod is writing, so the bridge is not needed: Brain Drain: Restore Previous ' +
       'Status Line gives your own status line back, and the mod then feeds the gauge.');
-  } else if ((statusLineOwner === 'mod' || (statusLineOwner === 'mod-quiet' && newestModFile(['fuel-gauge'])))
-    && freshOwner !== 'ours') {
+  } else if (freshOwner === 'ours') {
+    // The bridge holds the slot: nothing to explain.
+  } else if (modHolds && newestModFile(['fuel-gauge'])) {
     add('Status line', 'left alone: the mod has written a session file in the last 36 hours, so Brain ' +
       'Drain did not ask for Claude Code\'s status line. Brain Drain: Connect Status Line takes it.');
-  } else if (statusLineOwner === 'mod-installing' && freshOwner !== 'ours') {
+  } else if (seen && (modHolds || statusLineOwner === 'foreign')) {
+    add('Status line', `left alone: the mod fed the gauge here before (last noted ${ago(seen)}), ` +
+      'so Brain Drain does not take Claude Code\'s status line on its own. If you removed the mod, ' +
+      'or it does not run for this project, Brain Drain: Connect Status Line connects the bridge instead.');
+  } else if (statusLineOwner === 'mod-installing') {
     add('Status line', 'left alone for a day after you chose to install the mod; if the mod has not ' +
       'written a session file by then, Brain Drain asks for the status line again. Brain Drain: ' +
       'Connect Status Line takes it now.');
-  } else if (statusLineOwner === 'mod-quiet' && freshOwner !== 'ours') {
-    const seen = modSeenStore?.get<number>(MOD_SEEN_KEY, 0) || 0;
-    add('Status line', `left alone: the mod fed the gauge here before (last noted ${seen ? ago(seen) : 'earlier'}), ` +
-      'so Brain Drain does not take Claude Code\'s status line on its own. If you removed the mod, ' +
-      'Brain Drain: Connect Status Line connects the bridge instead.');
   }
 
   // Two settings switch a custom status line off without a word (#4946; the
