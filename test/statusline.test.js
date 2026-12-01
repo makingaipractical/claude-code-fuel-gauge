@@ -1469,7 +1469,8 @@ async function run(name, fn) {
   //      guessed the account from the weekly reset, and a wrong guess put
   //      another account's week in front of a session. The bridge names it:
   //      the host's variables first, else the configuration folder's record;
-  //      null when not certain, and 'changed' after a change of login.
+  //      null when not certain, and 'changed' after a change of login;
+  //      'token-launch', with no account, when a launcher marked a token launch.
   await run('bridge-account', async (ext) => {
     fs.writeFileSync(settingsPath, JSON.stringify({}, null, 2) + '\n');
     ext.activate(ctx());
@@ -1484,7 +1485,7 @@ async function run(name, fn) {
     const setRecord = (file, acct) => fs.writeFileSync(file, JSON.stringify({ numStartups: 2, oauthAccount: acct }));
     // This test's own process may run inside a Claude Code session: none of its account variables may leak in.
     const baseEnv = { ...process.env, HOME: TMPROOT };
-    for (const k of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_ACCOUNT_UUID', 'CLAUDE_CODE_USER_EMAIL']) { delete baseEnv[k]; }
+    for (const k of ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_ACCOUNT_UUID', 'CLAUDE_CODE_USER_EMAIL', 'BRAIN_DRAIN_TOKEN_LAUNCH']) { delete baseEnv[k]; }
     const write = (sid, env = {}) => {
       execFileSync('bash', [bridgePath()], {
         input: JSON.stringify({
@@ -1523,6 +1524,22 @@ async function run(name, fn) {
       f = write('acct-uuid-same', { CLAUDE_CODE_ACCOUNT_UUID: SECOND.accountUuid });
       check('and is taken from the same account\'s record',
         f.account_email === SECOND.emailAddress, JSON.stringify(f.account_email));
+
+      // A launch marked as one on a token (MC-9062). The bridge cannot see the
+      // token, so the token session and a claude started from its shell (which
+      // inherits the variables and the mark, and runs on the folder's sign-in)
+      // look the same: neither the variables nor the record may name it.
+      f = write('acct-token-vars', { BRAIN_DRAIN_TOKEN_LAUNCH: '1', CLAUDE_CODE_ACCOUNT_UUID: FIRST.accountUuid, CLAUDE_CODE_USER_EMAIL: FIRST.emailAddress });
+      check('a token launch with the host variables names no account',
+        f.account_uuid === null && f.account_email === null && f.account_source === 'token-launch', JSON.stringify([f.account_email, f.account_source]));
+      f = write('acct-token-bare', { BRAIN_DRAIN_TOKEN_LAUNCH: '1' });
+      check('a token launch without them is not named from the folder\'s record',
+        f.account_uuid === null && f.account_email === null && f.account_source === 'token-launch', JSON.stringify([f.account_email, f.account_source]));
+      f = write('acct-token-bare', { BRAIN_DRAIN_TOKEN_LAUNCH: '1' });
+      check('and says so on its next write too', f.account_uuid === null && f.account_source === 'token-launch', String(f.account_source));
+      f = write('acct-mark-off', { BRAIN_DRAIN_TOKEN_LAUNCH: '0', CLAUDE_CODE_ACCOUNT_UUID: FIRST.accountUuid, CLAUDE_CODE_USER_EMAIL: FIRST.emailAddress });
+      check('a mark other than 1 changes nothing',
+        f.account_email === FIRST.emailAddress && f.account_source === 'session', JSON.stringify([f.account_email, f.account_source]));
 
       // A /login to another account on the same folder, while the session runs.
       setRecord(homeRecord, FIRST);

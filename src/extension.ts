@@ -490,6 +490,16 @@ except Exception:
 # record names another (a /login), which login the session spends is not known,
 # so its file says 'changed' from then on, carried from one write to the next.
 # The Brain Drain mod follows the same rule.
+#
+# A launcher that runs a session on a long-lived token and names its account in
+# the host's variables can mark the launch (BRAIN_DRAIN_TOKEN_LAUNCH=1). That
+# session does not spend its folder's sign-in, so the folder's record is not its
+# account. Its host variables would be, but they pass on to every claude started
+# from its shell, and that child runs on its folder's own sign-in: Claude Code
+# keeps the token from the processes it starts (MC-9062). The bridge is one of
+# those processes, so it cannot tell the token session from such a child. With
+# the mark it names no account, source 'token-launch'. The mod, which can see
+# the token, names the token session's account in its own file.
 def account_word(v):
     return v.strip() if isinstance(v, str) and v.strip() else None
 
@@ -513,7 +523,9 @@ def same_account(a, b):
     return bool(a.get('email')) and bool(b.get('email')) and a['email'].lower() == b['email'].lower()
 
 def session_account(prev_acct):
-    env_uuid = account_word(os.environ.get('CLAUDE_CODE_ACCOUNT_UUID'))
+    if account_word(os.environ.get('BRAIN_DRAIN_TOKEN_LAUNCH')) == '1':
+        return None, None, 'token-launch'
+    env_uuid =account_word(os.environ.get('CLAUDE_CODE_ACCOUNT_UUID'))
     env_email = account_word(os.environ.get('CLAUDE_CODE_USER_EMAIL'))
     if env_uuid and env_email:
         return env_uuid, env_email, 'session'
