@@ -1219,6 +1219,67 @@ async function run(name, fn) {
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
+  // A SMALLER COMPACTION WINDOW IS NAMED IN THE HOVER (MC-9214).
+  //     The mod writes the window the session compacts against beside the
+  //     model's. The hover adds the share of it; the status bar stays as it was.
+  await run('hover-compaction-window', async (ext) => {
+    const ws = path.join(TMPROOT, 'work');
+    fs.mkdirSync(ws, { recursive: true });
+    global.__vscode.workspace.workspaceFolders = [{ uri: { fsPath: ws, path: ws } }];
+    fs.writeFileSync(settingsPath, JSON.stringify({}, null, 2) + '\n');
+
+    const nowSec = Date.now() / 1000;
+    const fgDir = path.join(TMPROOT, '.claude', 'fuel-gauge');
+    fs.mkdirSync(fgDir, { recursive: true });
+    const file = (extra) => JSON.stringify({
+      cwd: ws, project_dir: ws,
+      used_percentage: 19, remaining_percentage: 81,
+      total_input_tokens: 191300, total_output_tokens: 0,
+      context_window_size: 1000000, model: 'claude-fable-5-2', session_id: 'comp',
+      timestamp: nowSec, detected_ttl: 3600, last_api_call_ts: nowSec - 60,
+      rate_limit_5h_pct: -1, rate_limit_7d_pct: -1, effort_level: 'medium', writer: 'mod',
+      ...extra,
+    }, null, 2);
+    fs.writeFileSync(path.join(fgDir, 'comp.json'), file({
+      compaction_window_size: 400000, compaction_threshold: 367000,
+      compaction_window_source: 'model-default', compaction_used_percentage: 48,
+    }));
+
+    ext.activate(ctx());
+
+    const context = byId(ID.context);
+    check('with a smaller compaction window the status bar text is unchanged',
+      context.text === '🧠 19%', context.text);
+    const tip = String(context.tooltip && context.tooltip.value);
+    check('the hover adds the share of the compaction window',
+      tip.includes("Context&nbsp;19% of the model's 1M window · 48% of its 400K compaction window"), tip);
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('hover-compaction-window-equal', async (ext) => {
+    const ws = path.join(TMPROOT, 'work');
+    fs.mkdirSync(ws, { recursive: true });
+    global.__vscode.workspace.workspaceFolders = [{ uri: { fsPath: ws, path: ws } }];
+    fs.writeFileSync(settingsPath, JSON.stringify({}, null, 2) + '\n');
+    const nowSec = Date.now() / 1000;
+    const fgDir = path.join(TMPROOT, '.claude', 'fuel-gauge');
+    fs.mkdirSync(fgDir, { recursive: true });
+    fs.writeFileSync(path.join(fgDir, 'comp.json'), JSON.stringify({
+      cwd: ws, project_dir: ws,
+      used_percentage: 19, remaining_percentage: 81,
+      total_input_tokens: 191300, total_output_tokens: 0,
+      context_window_size: 1000000, model: 'claude-haiku-5-5', session_id: 'comp',
+      timestamp: nowSec, detected_ttl: 3600, last_api_call_ts: nowSec - 60,
+      rate_limit_5h_pct: -1, rate_limit_7d_pct: -1, effort_level: 'low', writer: 'mod',
+      compaction_window_size: 1000000, compaction_used_percentage: 19,
+    }, null, 2));
+    ext.activate(ctx());
+    const tip2 = String(byId(ID.context).tooltip && byId(ID.context).tooltip.value);
+    check('an equal compaction window adds nothing to the hover',
+      tip2.includes("Context&nbsp;19% of the model's 1M window") && !tip2.includes('compaction'), tip2);
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
   // 23. A HAND-EDITED config.json MUST NOT KILL THE BRIDGE.
   //     systemOverhead is deprecated, so someone clearing it to null is exactly
   //     the shape to expect — and it used to reach an arithmetic operation and

@@ -35,6 +35,10 @@ interface ContextStatus {
   rate_limit_7d_pct?: number;
   rate_limit_7d_reset?: number;
   effort_level?: string;
+  /** The window the session compacts against and the context's share of it,
+   *  written by the mod only (MC-9214); absent in the bridge's files. */
+  compaction_window_size?: number;
+  compaction_used_percentage?: number;
 }
 
 const BRIDGE_SCRIPT = `#!/bin/bash
@@ -2343,10 +2347,17 @@ function severityColor(sev: number): vscode.ThemeColor {
 // Claude Code's /context and the Claude desktop app's Context panel measure the
 // same tokens against a smaller compaction window (48% of 400K beside our 19%
 // of 1M on 2 Dec 2026), so a bare percentage reads as a fault.
+// When the session compacts against a smaller window (the mod writes it, MC-9214),
+// the hover adds the share of that window: ' · 48% of its 400K compaction window'.
 function ofWindowText(data: ContextStatus): string {
   const win = data.context_window_size ?? 0;
   if (!(win > 0)) { return ''; }
-  return ` of the model's ${formatTokenCount(win)} window`;
+  const cw = data.compaction_window_size;
+  const cp = data.compaction_used_percentage;
+  const compaction = typeof cw === 'number' && cw > 0 && cw < win && typeof cp === 'number' && Number.isFinite(cp)
+    ? ` · ${data.context_unknown ? '~' : ''}${Math.round(cp)}% of its ${formatTokenCount(cw)} compaction window`
+    : '';
+  return ` of the model's ${formatTokenCount(win)} window${compaction}`;
 }
 
 function formatTokenCount(n: number): string {
