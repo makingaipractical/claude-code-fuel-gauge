@@ -1082,6 +1082,8 @@ async function run(name, fn) {
 
     const tip = String(context.tooltip && context.tooltip.value);
     check('main hover carries the context percentage', /Context&nbsp;31%/.test(tip), tip);
+    check('main hover names the window the percentage is a share of (MC-9213)',
+      tip.includes("Context&nbsp;31% of the model's 1M window"), tip);
     check('main hover carries the cache deadline', tip.includes(`Cache expires at ${hhmm}`), tip);
     check('main hover carries both usage limits',
       /Session limit \(5h\): 12% used/.test(tip) && /Weekly limit \(all models\): 44% used/.test(tip), tip);

@@ -2339,6 +2339,22 @@ function severityColor(sev: number): vscode.ThemeColor {
 // a 24-hour one. On a 12-hour machine that difference is what made the cache
 // deadline unreadable: the bar showed 59:19 and the hover showed 13:22, and the
 // two looked like disagreeing countdowns instead of a countdown and a clock.
+// ' of the model's 1M window': what the context figure is a share of (MC-9213).
+// Claude Code's /context and the Claude desktop app's Context panel measure the
+// same tokens against a smaller compaction window (48% of 400K beside our 19%
+// of 1M on 2 Dec 2026), so a bare percentage reads as a fault.
+function ofWindowText(data: ContextStatus): string {
+  const win = data.context_window_size ?? 0;
+  if (!(win > 0)) { return ''; }
+  return ` of the model's ${formatTokenCount(win)} window`;
+}
+
+function formatTokenCount(n: number): string {
+  if (n >= 1e6) { return `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M`; }
+  if (n >= 1000) { return `${Math.round(n / 1000)}K`; }
+  return String(n);
+}
+
 function formatClockTime(epochSeconds: number): string {
   const d = new Date(epochSeconds * 1000);
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -2617,7 +2633,7 @@ function renderStatus() {
       ? `Context&nbsp;${pct}% — unreliable. ${implausibleReason(data)} ` +
         '([claude-code#63447](https://github.com/anthropics/claude-code/issues/63447)). ' +
         'The percentage is shown uncorrected.'
-      : `Context&nbsp;${pct}%`;
+      : `Context&nbsp;${pct}%${ofWindowText(data)}`;
 
   // Main item: context percentage only. The cache countdown is a separate item
   // (below) so it can carry its own urgency color independent of context.
