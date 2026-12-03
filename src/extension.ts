@@ -39,6 +39,14 @@ interface ContextStatus {
    *  written by the mod only (MC-9214); absent in the bridge's files. */
   compaction_window_size?: number;
   compaction_used_percentage?: number;
+  /** 'mod' in a file the Brain Drain mod wrote; absent in the bridge's. */
+  writer?: string;
+  /** Where the session really compacts when CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+   *  moves it, and the context's share of that point (mod only, MC-9217). */
+  compaction_threshold?: number;
+  compaction_point?: number;
+  compaction_point_used_percentage?: number;
+  autocompact_pct_override?: number;
 }
 
 const BRIDGE_SCRIPT = `#!/bin/bash
@@ -2187,7 +2195,7 @@ function updateStatus() {
   try {
     const found = findMatchingSession();
     noteModSighting(found);
-    cachedData = found && found.timestamp <= restoredAt ? undefined : found;
+    cachedData = found && found.timestamp <= restoredAt ? undefined : withModCompaction(found);
     renderStatus();
   } catch {
     // Drop the old reading too: the one-second timer redraws whatever is
@@ -2343,21 +2351,85 @@ function severityColor(sev: number): vscode.ThemeColor {
 // a 24-hour one. On a 12-hour machine that difference is what made the cache
 // deadline unreadable: the bar showed 59:19 and the hover showed 13:22, and the
 // two looked like disagreeing countdowns instead of a countdown and a clock.
+/** The compaction fields a session file may carry, all written by the mod. */
+const COMPACTION_FIELDS = [
+  'compaction_window_size', 'compaction_used_percentage', 'compaction_threshold',
+  'compaction_point', 'compaction_point_used_percentage', 'autocompact_pct_override',
+] as const;
+
+/** The bridge's file with the compaction window of the mod's copy of the same
+ *  session (MC-9261). The status line carries no compaction field, so a session
+ *  drawn from the bridge's file would compact at about 37% of a 1M model's
+ *  window, still green, when Claude Code gives it a 400K window. While the
+ *  bridge holds the status line the mod writes that session to
+ *  ~/.claude/fuel-gauge-mod/, with the window it compacts against. The window
+ *  belongs to the session, so the copy is not held to a time: the mod writes
+ *  only on the main thread's requests, and a long subagent run would otherwise
+ *  turn the gauge back to the model's scale mid-session. A copy for another
+ *  model window (a /model switch the mod has not seen yet) is not used. The
+ *  shares are worked out again from the bridge's own figure, which is the
+ *  newer. Anything missing or unreadable leaves the file as it was. */
+function withModCompaction(data: ContextStatus | undefined): ContextStatus | undefined {
+  if (!data || data.writer === 'mod' || data.compaction_window_size !== undefined) { return data; }
+  const sid = data.session_id;
+  if (typeof sid !== 'string' || !sid || path.basename(sid) !== sid || sid.startsWith('.')) { return data; }
+  let mod: Partial<ContextStatus>;
+  try {
+    mod = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'fuel-gauge-mod', `${sid}.json`), 'utf-8'));
+  } catch {
+    return data;
+  }
+  if (!mod || typeof mod !== 'object' || mod.writer !== 'mod' || mod.session_id !== sid) { return data; }
+  if (mod.context_window_size !== data.context_window_size) { return data; }
+  const out: ContextStatus = { ...data };
+  for (const k of COMPACTION_FIELDS) {
+    const v = mod[k];
+    if (typeof v === 'number' && Number.isFinite(v)) { (out as unknown as Record<string, number>)[k] = v; }
+  }
+  const tokens = (data.used_percentage / 100) * data.context_window_size;
+  if (typeof out.compaction_window_size === 'number' && out.compaction_window_size > 0) {
+    out.compaction_used_percentage = Math.round((tokens / out.compaction_window_size) * 100);
+  }
+  if (typeof out.compaction_point === 'number' && out.compaction_point > 0) {
+    out.compaction_point_used_percentage = Math.round((tokens / out.compaction_point) * 100);
+  }
+  return out;
+}
+
+/** What the context is measured against, as the mod's band measures it
+ *  (2_Mod core.measuredAgainst): the point where the session really compacts
+ *  when CLAUDE_AUTOCOMPACT_PCT_OVERRIDE brings it below the usual threshold,
+ *  else a compaction window smaller than the model's. Undefined: the model's. */
+function compactionMeasure(data: ContextStatus): { pct: number; size: number; point: boolean } | undefined {
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const win = data.context_window_size ?? 0;
+  const { compaction_point: p, compaction_point_used_percentage: pp, compaction_threshold: t,
+    compaction_window_size: cw, compaction_used_percentage: cp } = data;
+  if (num(data.autocompact_pct_override) && num(p) && num(pp) && p > 0 && num(t) && p < t) {
+    return { pct: pp, size: p, point: true };
+  }
+  if (num(cw) && num(cp) && cw > 0 && win > 0 && cw < win) {
+    return { pct: cp, size: cw, point: false };
+  }
+  return undefined;
+}
+
 // ' of the model's 1M window': what the context figure is a share of (MC-9213).
 // Claude Code's /context and the Claude desktop app's Context panel measure the
 // same tokens against a smaller compaction window (48% of 400K beside our 19%
 // of 1M on 2 Dec 2026), so a bare percentage reads as a fault.
-// When the session compacts against a smaller window (the mod writes it, MC-9214),
-// the hover adds the share of that window: ' · 48% of its 400K compaction window'.
-function ofWindowText(data: ContextStatus): string {
+// When the session compacts sooner (MC-9214, MC-9261), the status bar shows the
+// share of where it compacts and the hover leads with it, the model's figure
+// after: '48% of its 400K compaction window · 19% of the model's 1M window'.
+function contextFigureText(data: ContextStatus, measure: ReturnType<typeof compactionMeasure>): string {
   const win = data.context_window_size ?? 0;
-  if (!(win > 0)) { return ''; }
-  const cw = data.compaction_window_size;
-  const cp = data.compaction_used_percentage;
-  const compaction = typeof cw === 'number' && cw > 0 && cw < win && typeof cp === 'number' && Number.isFinite(cp)
-    ? ` · ${data.context_unknown ? '~' : ''}${Math.round(cp)}% of its ${formatTokenCount(cw)} compaction window`
-    : '';
-  return ` of the model's ${formatTokenCount(win)} window${compaction}`;
+  const modelPct = Math.round(data.used_percentage);
+  const ofModel = win > 0 ? ` of the model's ${formatTokenCount(win)} window` : '';
+  if (!measure) { return `${modelPct}%${ofModel}`; }
+  const of = measure.point
+    ? `of the ${formatTokenCount(measure.size)} where this session compacts`
+    : `of its ${formatTokenCount(measure.size)} compaction window`;
+  return `${Math.round(measure.pct)}% ${of} · ${modelPct}%${ofModel}`;
 }
 
 function formatTokenCount(n: number): string {
@@ -2603,7 +2675,11 @@ function renderStatus() {
   // on every other path or the assignment sticks.
   statusBarItem.command = undefined;
 
-  const pct = Math.round(data.used_percentage);
+  // A session that compacts sooner than the model's window is measured, and
+  // coloured, against where it compacts (MC-9261). Not while the reading is
+  // implausible: that warning is about the model's figure as Claude Code gave it.
+  const measure = data.window_implausible === true ? undefined : compactionMeasure(data);
+  const pct = Math.round(measure ? measure.pct : data.used_percentage);
   const config = vscode.workspace.getConfiguration('fuel-gauge');
   const warningThreshold = config.get<number>('warningThreshold', 60);
   const dangerThreshold = config.get<number>('dangerThreshold', 80);
@@ -2644,7 +2720,7 @@ function renderStatus() {
       ? `Context&nbsp;${pct}% — unreliable. ${implausibleReason(data)} ` +
         '([claude-code#63447](https://github.com/anthropics/claude-code/issues/63447)). ' +
         'The percentage is shown uncorrected.'
-      : `Context&nbsp;${pct}%${ofWindowText(data)}`;
+      : `Context&nbsp;${contextFigureText(data, measure)}`;
 
   // Main item: context percentage only. The cache countdown is a separate item
   // (below) so it can carry its own urgency color independent of context.

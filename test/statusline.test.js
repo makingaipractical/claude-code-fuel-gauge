@@ -1219,40 +1219,108 @@ async function run(name, fn) {
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
-  // A SMALLER COMPACTION WINDOW IS NAMED IN THE HOVER (MC-9214).
+  // A SMALLER COMPACTION WINDOW LEADS THE GAUGE (MC-9214, MC-9261).
   //     The mod writes the window the session compacts against beside the
-  //     model's. The hover adds the share of it; the status bar stays as it was.
-  await run('hover-compaction-window', async (ext) => {
+  //     model's. The status bar shows, and is coloured by, the share of it;
+  //     the hover gives both figures.
+  const compactionCase = (o) => {
     const ws = path.join(TMPROOT, 'work');
     fs.mkdirSync(ws, { recursive: true });
     global.__vscode.workspace.workspaceFolders = [{ uri: { fsPath: ws, path: ws } }];
     fs.writeFileSync(settingsPath, JSON.stringify({}, null, 2) + '\n');
-
     const nowSec = Date.now() / 1000;
-    const fgDir = path.join(TMPROOT, '.claude', 'fuel-gauge');
-    fs.mkdirSync(fgDir, { recursive: true });
-    const file = (extra) => JSON.stringify({
+    const base = {
       cwd: ws, project_dir: ws,
       used_percentage: 19, remaining_percentage: 81,
       total_input_tokens: 191300, total_output_tokens: 0,
       context_window_size: 1000000, model: 'claude-fable-5-2', session_id: 'comp',
       timestamp: nowSec, detected_ttl: 3600, last_api_call_ts: nowSec - 60,
-      rate_limit_5h_pct: -1, rate_limit_7d_pct: -1, effort_level: 'medium', writer: 'mod',
-      ...extra,
-    }, null, 2);
-    fs.writeFileSync(path.join(fgDir, 'comp.json'), file({
-      compaction_window_size: 400000, compaction_threshold: 367000,
-      compaction_window_source: 'model-default', compaction_used_percentage: 48,
-    }));
+      rate_limit_5h_pct: -1, rate_limit_7d_pct: -1, effort_level: 'medium',
+    };
+    for (const [folder, extra] of [['fuel-gauge', o.drawn], ['fuel-gauge-mod', o.modCopy]]) {
+      if (!extra) { continue; }
+      const dir = path.join(TMPROOT, '.claude', folder);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'comp.json'), JSON.stringify({ ...base, ...extra(nowSec) }, null, 2));
+    }
+  };
+  const WINDOW_400K = {
+    compaction_window_size: 400000, compaction_threshold: 367000,
+    compaction_window_source: 'experiment', compaction_point: 367000,
+  };
+  const tipOf = (item) => String(item.tooltip && item.tooltip.value);
 
+  await run('hover-compaction-window', async (ext) => {
+    compactionCase({ drawn: () => ({ ...WINDOW_400K, compaction_used_percentage: 48, writer: 'mod' }) });
     ext.activate(ctx());
-
     const context = byId(ID.context);
-    check('with a smaller compaction window the status bar text is unchanged',
-      context.text === '🧠 19%', context.text);
-    const tip = String(context.tooltip && context.tooltip.value);
-    check('the hover adds the share of the compaction window',
-      tip.includes("Context&nbsp;19% of the model's 1M window · 48% of its 400K compaction window"), tip);
+    check('with a smaller compaction window the status bar shows the share of it',
+      context.text === '🧠 48%', context.text);
+    check('the hover leads with the compaction window, the model\'s figure after',
+      tipOf(context).includes("Context&nbsp;48% of its 400K compaction window · 19% of the model's 1M window"), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-borrows-mod-compaction-window', async (ext) => {
+    // The bridge's file has no compaction field; the mod's copy of the same
+    // session, written beside it while the bridge holds the status line, does.
+    compactionCase({
+      drawn: () => ({ used_percentage: 37, total_input_tokens: 370000 }),
+      modCopy: (now) => ({ ...WINDOW_400K, used_percentage: 36, compaction_used_percentage: 90, writer: 'mod', timestamp: now - 30 }),
+    });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('a bridge session that compacts at 400K reads its share of 400K, from the bridge\'s own figure',
+      context.text === '🧠 93%', context.text);
+    check('and turns red before it compacts',
+      context.color && context.color.id === 'charts.red', context.color && context.color.id);
+    check('the hover names both windows',
+      tipOf(context).includes("Context&nbsp;93% of its 400K compaction window · 37% of the model's 1M window"), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-borrows-old-mod-copy', async (ext) => {
+    // A long subagent run: the mod writes only on the main thread's requests,
+    // while the status line keeps refreshing the bridge's file.
+    compactionCase({
+      drawn: () => ({ used_percentage: 37, total_input_tokens: 370000 }),
+      modCopy: (now) => ({ ...WINDOW_400K, compaction_used_percentage: 80, writer: 'mod', timestamp: now - 40 * 60 }),
+    });
+    ext.activate(ctx());
+    check('a mod copy written 40 minutes before the bridge\'s file still gives the window',
+      byId(ID.context).text === '🧠 93%', byId(ID.context).text);
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-ignores-mod-copy-of-another-window', async (ext) => {
+    compactionCase({
+      drawn: () => ({ used_percentage: 37, total_input_tokens: 370000 }),
+      modCopy: () => ({ ...WINDOW_400K, context_window_size: 200000, compaction_window_size: 160000, compaction_used_percentage: 90, writer: 'mod' }),
+    });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('a mod copy for another model window is not borrowed',
+      context.text === '🧠 37%', context.text);
+    check('the hover keeps the model\'s window alone',
+      tipOf(context).includes("Context&nbsp;37% of the model's 1M window") && !tipOf(context).includes('compaction'), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('compaction-point-from-override', async (ext) => {
+    // CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50 on a 1M model: the session compacts at
+    // 490K though its window and threshold are the model's (MC-9217).
+    compactionCase({ drawn: () => ({
+      used_percentage: 30, total_input_tokens: 300000, writer: 'mod',
+      compaction_window_size: 1000000, compaction_threshold: 967000, compaction_window_source: 'model-default',
+      compaction_used_percentage: 30, autocompact_pct_override: 50,
+      compaction_point: 490000, compaction_point_used_percentage: 61,
+    }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('an override that moves the compaction point leads the gauge',
+      context.text === '🧠 61%', context.text);
+    check('the hover names the point where the session compacts',
+      tipOf(context).includes("Context&nbsp;61% of the 490K where this session compacts · 30% of the model's 1M window"), tipOf(context));
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
