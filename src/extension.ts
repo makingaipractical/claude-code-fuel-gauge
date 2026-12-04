@@ -36,7 +36,8 @@ interface ContextStatus {
   rate_limit_7d_reset?: number;
   effort_level?: string;
   /** The window the session compacts against and the context's share of it,
-   *  written by the mod only (MC-9214); absent in the bridge's files. */
+   *  written by the mod (MC-9214). The bridge writes the share alone, Claude
+   *  Code 2.1.336's own status-line figure, never the window (MC-9319). */
   compaction_window_size?: number;
   compaction_used_percentage?: number;
   /** 'mod' in a file the Brain Drain mod wrote; absent in the bridge's. */
@@ -146,11 +147,23 @@ except Exception:
 if isinstance(overhead, bool) or not isinstance(overhead, (int, float)):
     overhead = 0
 
-# Claude Code already computes the context percentage and puts it in the payload as
-# used_percentage: round((input + cache_creation + cache_read) / context_window_size * 100).
-# That is the number /context and the Claude Code status line show, so pass it straight
-# through and the two always agree. Only fall back to computing a percentage ourselves
-# when Claude Code sends no used_percentage at all.
+# The tokens in the context are the fact; the percentage is worked out here.
+# total_input_tokens is the tokens currently in the window (input, cache
+# creation and cache reads of the newest response; current-context since
+# Claude Code 2.1.132). used_percentage in this file is their share of the
+# model's full window, context_window_size, as it always was.
+# Up to Claude Code 2.1.335 the payload's used_percentage was that same share.
+# From 2.1.336 it is the share of the auto-compact window, like /context
+# (changelog 2.1.336; the statusline docs say to track the full window as
+# total_input_tokens * 100 / context_window_size).
+# On a 1M model compacting at 400K that reads about 2.5 times higher for the
+# same tokens. So from 2.1.336 Claude Code's figure is written beside ours as
+# compaction_used_percentage, the name the mod gives the same share, and the
+# window it is a share of stays unnamed: the payload does not carry its size.
+# The plausibility check below tests the full-window figure, because the
+# compaction share passes 100 near compaction for a window that is fine
+# (MC-9319). Without total_input_tokens, Claude Code's figure is passed
+# through as before; with no figure at all, the fallback computes one.
 inp = cu.get('input_tokens', 0) or 0
 out = cu.get('output_tokens', 0) or 0
 cache_create = cu.get('cache_creation_input_tokens', 0) or 0
@@ -159,8 +172,32 @@ cache_read = cu.get('cache_read_input_tokens', 0) or 0
 # never output (statusline docs); the fallback uses the same sum (#3070).
 total_ctx = inp + cache_create + cache_read
 
+def cc_version(v):
+    # '2.1.336' -> (2, 1, 336); None when absent or unreadable.
+    if not isinstance(v, str):
+        return None
+    try:
+        return tuple(int(p) for p in v.strip().split('.')[:3])
+    except ValueError:
+        return None
+
+cc_ver = cc_version(data.get('version'))
+def is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+ctx_tokens = cw.get('total_input_tokens')
+ctx_tokens = ctx_tokens if is_num(ctx_tokens) and ctx_tokens > 0 else 0
+# Before 2.1.132 total_input_tokens counted the whole session, not the window.
+tokens_are_context = cc_ver is None or cc_ver >= (2, 1, 132)
+compaction_used_pct = None
+
 used_raw = cw.get('used_percentage')
-if isinstance(used_raw, (int, float)) and not isinstance(used_raw, bool):
+if is_num(used_raw) and ctx_tokens > 0 and window_size > 0 and tokens_are_context:
+    used_pct = ctx_tokens * 100.0 / window_size
+    remaining_pct = max(0.0, 100.0 - used_pct)
+    check_pct = used_pct
+    if cc_ver is not None and cc_ver >= (2, 1, 336):
+        compaction_used_pct = float(used_raw)
+elif is_num(used_raw):
     used_pct = float(used_raw)
     remaining_pct = max(0.0, 100.0 - used_pct)
     check_pct = used_pct
@@ -598,6 +635,9 @@ output = {
     'account_email': account_email,
     'account_source': account_source,
 }
+# Claude Code's own share of the auto-compact window, from 2.1.336 (see above).
+if compaction_used_pct is not None:
+    output['compaction_used_percentage'] = compaction_used_pct
 
 # Written beside the target under a per-process name, then renamed into place:
 # a reader never sees half a file, and two overlapping runs never share a temp.
@@ -2351,7 +2391,8 @@ function severityColor(sev: number): vscode.ThemeColor {
 // a 24-hour one. On a 12-hour machine that difference is what made the cache
 // deadline unreadable: the bar showed 59:19 and the hover showed 13:22, and the
 // two looked like disagreeing countdowns instead of a countdown and a clock.
-/** The compaction fields a session file may carry, all written by the mod. */
+/** The compaction fields a session file may carry, written by the mod (the bridge
+ *  writes compaction_used_percentage alone, which the window gate below ignores). */
 const COMPACTION_FIELDS = [
   'compaction_window_size', 'compaction_used_percentage', 'compaction_threshold',
   'compaction_point', 'compaction_point_used_percentage', 'autocompact_pct_override',

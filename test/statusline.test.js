@@ -499,6 +499,61 @@ async function run(name, fn) {
     // The extension writes systemOverhead 0 into the bridge's config file.
     const cfgFile = JSON.parse(fs.readFileSync(path.join(TMPROOT, '.claude', 'fuel-gauge', 'config.json'), 'utf-8'));
     check('bridge config carries systemOverhead 0', cfgFile.systemOverhead === 0, String(cfgFile.systemOverhead));
+
+    // MC-9319. Claude Code 2.1.336 turned used_percentage into a share of the
+    // auto-compact window. The fixtures are one moment of one session, 141K
+    // tokens on a 1M model compacting at 400K, as 2.1.335 and 2.1.336 send it.
+    const fixture = (v) => JSON.parse(fs.readFileSync(
+      path.join(__dirname, 'fixtures', `statusline-${v}.json`), 'utf-8'));
+    const v335 = runBridge(fixture('2.1.335'));
+    const v336 = runBridge(fixture('2.1.336'));
+    check('2.1.335: the figure is the share of the full window',
+      Math.round(v335.used_percentage) === 14, String(v335.used_percentage));
+    check('2.1.335: no compaction share is claimed', v335.compaction_used_percentage === undefined,
+      String(v335.compaction_used_percentage));
+    check('2.1.336: the figure stays the share of the full window, from the tokens',
+      v336.used_percentage === 14.1 && v336.remaining_percentage === 85.9,
+      `${v336.used_percentage}/${v336.remaining_percentage}`);
+    check('2.1.336: Claude Code\'s figure goes beside it as the compaction share',
+      v336.compaction_used_percentage === 35, String(v336.compaction_used_percentage));
+    check('2.1.336: the tokens and the model window are carried as they came',
+      v336.total_input_tokens === 141000 && v336.context_window_size === 1000000,
+      `${v336.total_input_tokens}/${v336.context_window_size}`);
+    check('both versions agree on the full-window figure',
+      v335.used_percentage === v336.used_percentage, `${v335.used_percentage} vs ${v336.used_percentage}`);
+
+    // Past the compaction point Claude Code's share passes 100 for a window
+    // that is fine. The plausibility check must test the full-window figure.
+    const past = fixture('2.1.336');
+    past.session_id = 'past-compaction';
+    past.exceeds_200k_tokens = true;
+    Object.assign(past.context_window, { total_input_tokens: 412000, used_percentage: 103, remaining_percentage: 0 });
+    const pastOut = runBridge(past);
+    check('2.1.336 past the compaction point is not flagged implausible',
+      pastOut.window_implausible === false, `${pastOut.window_implausible}/${pastOut.window_implausible_by}`);
+    check('and reads 41.2% of the full window, 103% of the compaction window',
+      pastOut.used_percentage === 41.2 && pastOut.compaction_used_percentage === 103,
+      `${pastOut.used_percentage}/${pastOut.compaction_used_percentage}`);
+
+    // A window truly smaller than its tokens is still caught on 2.1.336.
+    const broken = fixture('2.1.336');
+    broken.session_id = 'broken-336';
+    Object.assign(broken.context_window, { context_window_size: 200000, total_input_tokens: 276000, used_percentage: 172 });
+    const brokenOut = runBridge(broken);
+    check('2.1.336 with tokens beyond the model window is still flagged',
+      brokenOut.window_implausible === true && brokenOut.used_percentage === 138,
+      `${brokenOut.window_implausible}/${brokenOut.used_percentage}`);
+
+    // Before 2.1.132 total_input_tokens counted the whole session, so Claude
+    // Code's own figure is passed through there, as before.
+    const old = fixture('2.1.335');
+    old.session_id = 'old-cumulative';
+    old.version = '2.1.100';
+    Object.assign(old.context_window, { total_input_tokens: 2400000, used_percentage: 14 });
+    const oldOut = runBridge(old);
+    check('a version before 2.1.132 keeps Claude Code\'s figure',
+      oldOut.used_percentage === 14 && oldOut.compaction_used_percentage === undefined,
+      `${oldOut.used_percentage}/${oldOut.compaction_used_percentage}`);
   });
 
   // 12. BACKUP FAILS -> the takeover is abandoned, not completed.
@@ -848,7 +903,7 @@ async function run(name, fn) {
             session_id: id, transcript_path: tp, cwd: '/w',
             workspace: { project_dir: '/w' },
             context_window: {
-              context_window_size: 200000, used_percentage: 31, total_input_tokens: 1000,
+              context_window_size: 200000, used_percentage: 31, total_input_tokens: 62000,
               current_usage: { input_tokens: 2, output_tokens: 10,
                 cache_creation_input_tokens: 137, cache_read_input_tokens: 149672 },
             },

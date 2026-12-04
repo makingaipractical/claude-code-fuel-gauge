@@ -1,0 +1,29 @@
+{
+  "hook_event_name": "Status",
+  "session_id": "fixture-2-1-336",
+  "transcript_path": "/nonexistent/fixture.jsonl",
+  "cwd": "/w",
+  "model": {
+    "id": "claude-opus-5-5",
+    "display_name": "Opus 5.5"
+  },
+  "workspace": {
+    "current_dir": "/w",
+    "project_dir": "/w"
+  },
+  "version": "2.1.336",
+  "exceeds_200k_tokens": false,
+  "context_window": {
+    "total_input_tokens": 141000,
+    "total_output_tokens": 1800,
+    "context_window_size": 1000000,
+    "used_percentage": 35,
+    "remaining_percentage": 65,
+    "current_usage": {
+      "input_tokens": 1200,
+      "output_tokens": 1800,
+      "cache_creation_input_tokens": 3800,
+      "cache_read_input_tokens": 136000
+    }
+  }
+}
