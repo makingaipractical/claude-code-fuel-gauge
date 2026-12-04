@@ -430,8 +430,10 @@ async function run(name, fn) {
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
-  // 11. CONTEXT PERCENTAGE — the bridge passes Claude Code's own number through untouched,
-  //     and only computes one itself when the payload carries none.
+  // 11. CONTEXT PERCENTAGE — the bridge works the full-window share out from
+  //     total_input_tokens (MC-9319), passes Claude Code's number through when
+  //     the tokens are missing, and computes one from current_usage when the
+  //     payload carries no number at all.
   await run('context-percentage', async (ext) => {
     fs.writeFileSync(settingsPath, JSON.stringify({}, null, 2) + '\n');
     ext.activate(ctx());
@@ -461,7 +463,7 @@ async function run(name, fn) {
         },
       },
     });
-    check('passes Claude Code used_percentage through unmodified', passThrough.used_percentage === 38,
+    check('the figure follows total_input_tokens, not the current_usage sum', passThrough.used_percentage === 38,
       String(passThrough.used_percentage));
     check('remaining is the complement', passThrough.remaining_percentage === 62,
       String(passThrough.remaining_percentage));
@@ -551,6 +553,15 @@ async function run(name, fn) {
     old.version = '2.1.100';
     Object.assign(old.context_window, { total_input_tokens: 2400000, used_percentage: 14 });
     const oldOut = runBridge(old);
+    // 2.1.336 with no total_input_tokens: the current_usage sum stands in, so
+    // the compaction share is never written as the full-window figure.
+    const noTotal = fixture('2.1.336');
+    noTotal.session_id = 'no-total-336';
+    delete noTotal.context_window.total_input_tokens;
+    const noTotalOut = runBridge(noTotal);
+    check('2.1.336 without total_input_tokens uses the current_usage sum',
+      noTotalOut.used_percentage === 14.1 && noTotalOut.compaction_used_percentage === 35,
+      `${noTotalOut.used_percentage}/${noTotalOut.compaction_used_percentage}`);
     check('a version before 2.1.132 keeps Claude Code\'s figure',
       oldOut.used_percentage === 14 && oldOut.compaction_used_percentage === undefined,
       `${oldOut.used_percentage}/${oldOut.compaction_used_percentage}`);
@@ -1569,7 +1580,7 @@ async function run(name, fn) {
 
   // 27. A WINDOW SMALLER THAN THE TOKENS IN IT (#3070). Claude Code sometimes
   //     reports a context_window_size below the session's own token count
-  //     (claude-code#63447). Since v0.9.0 the percentage is passed straight
+  //     (claude-code#63447). From v0.9.0 the percentage was passed straight
   //     through, so the gauge stated 138% in confident red. The bridge must
   //     mark the reading unreliable — and must not quietly clamp it to 100,
   //     which is what Anthropic's own indicator does.

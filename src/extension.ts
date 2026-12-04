@@ -160,6 +160,8 @@ if isinstance(overhead, bool) or not isinstance(overhead, (int, float)):
 # same tokens. So from 2.1.336 Claude Code's figure is written beside ours as
 # compaction_used_percentage, the name the mod gives the same share, and the
 # window it is a share of stays unnamed: the payload does not carry its size.
+# With auto-compact off, Claude Code's figure is the full-window share again,
+# so the two match and the compaction share says nothing new.
 # The plausibility check below tests the full-window figure, because the
 # compaction share passes 100 near compaction for a window that is fine
 # (MC-9319). Without total_input_tokens, Claude Code's figure is passed
@@ -188,6 +190,10 @@ ctx_tokens = cw.get('total_input_tokens')
 ctx_tokens = ctx_tokens if is_num(ctx_tokens) and ctx_tokens > 0 else 0
 # Before 2.1.132 total_input_tokens counted the whole session, not the window.
 tokens_are_context = cc_ver is None or cc_ver >= (2, 1, 132)
+# From 2.1.336 the payload's figure is never the full-window share, so with no
+# total_input_tokens the same sum from current_usage stands in before it.
+if ctx_tokens == 0 and cc_ver is not None and cc_ver >= (2, 1, 336):
+    ctx_tokens = total_ctx
 compaction_used_pct = None
 
 used_raw = cw.get('used_percentage')
@@ -380,8 +386,8 @@ if (inp + out + cache_create + cache_read) == 0 and total_in_now == 0 and prev_u
 
 # Window-size plausibility (#3070). Claude Code sometimes reports a
 # context_window_size smaller than the tokens already in the session
-# (anthropics/claude-code#63447). Since v0.9.0 used_percentage is passed
-# straight through, so the gauge showed a confident 138% in red rather than
+# (anthropics/claude-code#63447). From v0.9.0 to 0.11.1 used_percentage was
+# passed straight through, so the gauge showed a confident 138% in red rather than
 # admitting the window it was given makes no sense. Anthropic's own indicator
 # clamps — Math.min(used/window*100, 100) in Claude Code 2.1.269 — which turns a
 # broken reading into a plausible-looking full tank. We flag instead and never
