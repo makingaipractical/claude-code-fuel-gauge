@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://marketplace.visualstudio.com/items?itemName=makingaipractical.claude-code-fuel-gauge"><img src="https://vsmarketplacebadges.dev/version-short/makingaipractical.claude-code-fuel-gauge.svg?label=VS%20Marketplace&color=1f8ceb" alt="VS Marketplace version"></a>
   <a href="https://marketplace.visualstudio.com/items?itemName=makingaipractical.claude-code-fuel-gauge"><img src="https://vsmarketplacebadges.dev/installs-short/makingaipractical.claude-code-fuel-gauge.svg?label=installs&color=1f8ceb" alt="Installs"></a>
+  <a href="https://open-vsx.org/extension/makingaipractical/claude-code-fuel-gauge"><img src="https://img.shields.io/open-vsx/dt/makingaipractical/claude-code-fuel-gauge?label=Open%20VSX%20downloads&color=a60ee5" alt="Open VSX downloads"></a>
 </p>
 
 Brain Drain puts four Claude Code readouts in your VS Code status bar: how full the context window is, how long your prompt cache has left, which model and effort level the session is running, and how close you are to your usage limits on Anthropic subscription plans.
