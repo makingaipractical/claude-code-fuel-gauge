@@ -233,6 +233,7 @@ prev_total_in = 0
 prev_detected_ttl = 0
 prev_last_api_call_ts = 0
 prev_used_pct = 0
+prev_compaction_used_pct = None
 prev_window_implausible = False
 prev_window_implausible_by = None
 prev_writer = None
@@ -247,6 +248,7 @@ if bd_dir and session_id:
             prev_detected_ttl = prev.get('detected_ttl', 0) or 0
             prev_last_api_call_ts = prev.get('last_api_call_ts', 0) or 0
             prev_used_pct = prev.get('used_percentage', 0) or 0
+            prev_compaction_used_pct = prev.get('compaction_used_percentage')
             prev_window_implausible = prev.get('window_implausible') is True
             prev_window_implausible_by = prev.get('window_implausible_by')
             prev_writer = prev.get('writer')
@@ -384,6 +386,10 @@ if (inp + out + cache_create + cache_read) == 0 and total_in_now == 0 and prev_u
     used_pct = prev_used_pct
     remaining_pct = max(0.0, 100.0 - used_pct)
     context_unknown = True
+    # The compaction share is held with it, so a gauge that led with 81% does
+    # not fall back to the model's 33% while the reading is paused.
+    if is_num(prev_compaction_used_pct):
+        compaction_used_pct = float(prev_compaction_used_pct)
 
 # Window-size plausibility (#3070). Claude Code sometimes reports a
 # context_window_size smaller than the tokens already in the session

@@ -546,6 +546,19 @@ async function run(name, fn) {
       pastOut.used_percentage === 41.2 && pastOut.compaction_used_percentage === 103,
       `${pastOut.used_percentage}/${pastOut.compaction_used_percentage}`);
 
+    // Right after /compact the payload is empty: the held reading keeps its
+    // compaction share, so a gauge that led with it does not fall back.
+    const emptied = fixture('2.1.336');
+    emptied.session_id = 'past-compaction';
+    Object.assign(emptied.context_window, {
+      total_input_tokens: 0, total_output_tokens: 0, used_percentage: 0, remaining_percentage: 100,
+      current_usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+    });
+    const emptiedOut = runBridge(emptied);
+    check('after /compact the held reading keeps both figures',
+      emptiedOut.context_unknown === true && emptiedOut.used_percentage === 41.2 && emptiedOut.compaction_used_percentage === 103,
+      `${emptiedOut.context_unknown}/${emptiedOut.used_percentage}/${emptiedOut.compaction_used_percentage}`);
+
     // A window truly smaller than its tokens is still caught on 2.1.336.
     const broken = fixture('2.1.336');
     broken.session_id = 'broken-336';
