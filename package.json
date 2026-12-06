@@ -63,8 +63,8 @@
         "fuel-gauge.systemOverhead": {
           "type": "number",
           "default": 0,
-          "description": "A number of tokens to subtract from the size of the context window before Brain Drain works out the percentage. You no longer need this: Brain Drain now shows the percentage Claude Code itself reports. A value you set here is used only when Claude Code sends no percentage of its own, which almost never happens.",
-          "deprecationMessage": "Brain Drain no longer needs this setting and you can safely remove it. It now shows the same context percentage that Claude Code's /context command and status line report, so there is nothing left to correct for. A value you set here still works, but only when Claude Code sends no percentage of its own."
+          "description": "A number of tokens to subtract from the size of the context window before Brain Drain works out the percentage. You no longer need this: Brain Drain works the percentage out from Claude Code's own token counts. A value you set here is used only when Claude Code sends no percentage of its own, which almost never happens.",
+          "deprecationMessage": "Brain Drain no longer needs this setting and you can safely remove it. It works the context percentage out from the token counts Claude Code reports, so there is nothing left to correct for. A value you set here still works, but only when Claude Code sends no percentage of its own."
         },
         "fuel-gauge.cacheTTL": {
           "type": [

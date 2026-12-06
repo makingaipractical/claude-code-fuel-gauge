@@ -524,6 +524,15 @@ async function run(name, fn) {
     check('both versions agree on the full-window figure',
       v335.used_percentage === v336.used_percentage, `${v335.used_percentage} vs ${v336.used_percentage}`);
 
+    // No window size in the payload: the full-window share is not computed
+    // from an assumed 200K. Claude Code's own figure passes through, as it did up to 0.11.1.
+    const noWindow = fixture('2.1.336');
+    noWindow.session_id = 'no-window-336';
+    delete noWindow.context_window.context_window_size;
+    const noWindowOut = runBridge(noWindow);
+    check('2.1.336 with no window size passes Claude Code\'s figure through',
+      noWindowOut.used_percentage === 35, String(noWindowOut.used_percentage));
+
     // Past the compaction point Claude Code's share passes 100 for a window
     // that is fine. The plausibility check must test the full-window figure.
     const past = fixture('2.1.336');

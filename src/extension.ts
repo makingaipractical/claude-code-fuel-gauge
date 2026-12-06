@@ -129,7 +129,8 @@ if (not isinstance(session_id, str) or os.path.basename(session_id) != session_i
     sys.exit(0)
 cw = data.get('context_window', {})
 cu = cw.get('current_usage') or {}
-window_size = cw.get('context_window_size', 200000) or 200000
+window_raw = cw.get('context_window_size')
+window_size = window_raw or 200000
 
 # Read system overhead from config (written by VS Code extension). Only used on the
 # fallback path below, when Claude Code sends no pre-computed percentage.
@@ -197,7 +198,7 @@ if ctx_tokens == 0 and cc_ver is not None and cc_ver >= (2, 1, 336):
 compaction_used_pct = None
 
 used_raw = cw.get('used_percentage')
-if is_num(used_raw) and ctx_tokens > 0 and window_size > 0 and tokens_are_context:
+if is_num(used_raw) and ctx_tokens > 0 and is_num(window_raw) and window_raw > 0 and tokens_are_context:
     used_pct = ctx_tokens * 100.0 / window_size
     remaining_pct = max(0.0, 100.0 - used_pct)
     check_pct = used_pct
@@ -580,7 +581,7 @@ def same_account(a, b):
 def session_account(prev_acct):
     if account_word(os.environ.get('BRAIN_DRAIN_TOKEN_LAUNCH')) == '1':
         return None, None, 'token-launch'
-    env_uuid =account_word(os.environ.get('CLAUDE_CODE_ACCOUNT_UUID'))
+    env_uuid = account_word(os.environ.get('CLAUDE_CODE_ACCOUNT_UUID'))
     env_email = account_word(os.environ.get('CLAUDE_CODE_USER_EMAIL'))
     if env_uuid and env_email:
         return env_uuid, env_email, 'session'
@@ -2444,7 +2445,7 @@ function withModCompaction(data: ContextStatus | undefined): ContextStatus | und
 }
 
 /** What the context is measured against, as the mod's band measures it
- *  (2_Mod core.measuredAgainst): the point where the session really compacts
+ *  (the mod's core.measuredAgainst): the point where the session really compacts
  *  when CLAUDE_AUTOCOMPACT_PCT_OVERRIDE brings it below the usual threshold,
  *  else a compaction window smaller than the model's. Undefined: the model's. */
 function compactionMeasure(data: ContextStatus): { pct: number; size: number; point: boolean } | undefined {
