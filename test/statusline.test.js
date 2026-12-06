@@ -1354,6 +1354,47 @@ async function run(name, fn) {
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
+  await run('bridge-alone-shows-claude-codes-compaction-share', async (ext) => {
+    // No mod: from Claude Code 2.1.336 the bridge writes Claude Code's own share
+    // of the auto-compact window beside the model's. It leads the gauge, and the
+    // hover cannot name the window's size because the status line gives none.
+    compactionCase({ drawn: () => ({ used_percentage: 32.5, total_input_tokens: 325000, compaction_used_percentage: 81 }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('without the mod, the bridge\'s compaction share leads the status bar',
+      context.text === '🧠 81%', context.text);
+    check('and colours it: 81% is red where 33% of the model\'s window was green',
+      context.color && context.color.id === 'charts.red', JSON.stringify(context.color));
+    check('the hover gives both figures and names no size',
+      tipOf(context).includes("Context&nbsp;81% of its compaction window · 33% of the model's 1M window"), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-alone-equal-shares-keep-the-models-figure', async (ext) => {
+    // Auto-compact off, or a compaction window as large as the model's: the two
+    // shares agree and nothing changes.
+    // Claude Code's figure is a whole number, so a point of difference can be rounding.
+    compactionCase({ drawn: () => ({ used_percentage: 19.4, compaction_used_percentage: 20 }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('equal shares: the status bar keeps the model\'s figure', context.text === '🧠 19%', context.text);
+    check('and the hover names only the model\'s window',
+      tipOf(context).includes("Context&nbsp;19% of the model's 1M window") && !tipOf(context).includes('compaction'), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('mod-copy-beats-the-bridges-own-share', async (ext) => {
+    // With the mod's copy the window is known, so the hover names it.
+    compactionCase({
+      drawn: () => ({ used_percentage: 37, total_input_tokens: 370000, compaction_used_percentage: 92 }),
+      modCopy: (now) => ({ ...WINDOW_400K, compaction_used_percentage: 90, writer: 'mod', timestamp: now - 30 }),
+    });
+    ext.activate(ctx());
+    check('the mod\'s window still names the size in the hover',
+      tipOf(byId(ID.context)).includes('93% of its 400K compaction window'), tipOf(byId(ID.context)));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
   await run('bridge-borrows-old-mod-copy', async (ext) => {
     // A long subagent run: the mod writes only on the main thread's requests,
     // while the status line keeps refreshing the bridge's file.

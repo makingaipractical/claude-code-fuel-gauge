@@ -2399,7 +2399,7 @@ function severityColor(sev: number): vscode.ThemeColor {
 // deadline unreadable: the bar showed 59:19 and the hover showed 13:22, and the
 // two looked like disagreeing countdowns instead of a countdown and a clock.
 /** The compaction fields a session file may carry, written by the mod (the bridge
- *  writes compaction_used_percentage alone, which the window gate below ignores). */
+ *  writes compaction_used_percentage alone: a share with no window size). */
 const COMPACTION_FIELDS = [
   'compaction_window_size', 'compaction_used_percentage', 'compaction_threshold',
   'compaction_point', 'compaction_point_used_percentage', 'autocompact_pct_override',
@@ -2448,7 +2448,7 @@ function withModCompaction(data: ContextStatus | undefined): ContextStatus | und
  *  (the mod's core.measuredAgainst): the point where the session really compacts
  *  when CLAUDE_AUTOCOMPACT_PCT_OVERRIDE brings it below the usual threshold,
  *  else a compaction window smaller than the model's. Undefined: the model's. */
-function compactionMeasure(data: ContextStatus): { pct: number; size: number; point: boolean } | undefined {
+function compactionMeasure(data: ContextStatus): { pct: number; size?: number; point: boolean } | undefined {
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   const win = data.context_window_size ?? 0;
   const { compaction_point: p, compaction_point_used_percentage: pp, compaction_threshold: t,
@@ -2458,6 +2458,16 @@ function compactionMeasure(data: ContextStatus): { pct: number; size: number; po
   }
   if (num(cw) && num(cp) && cw > 0 && win > 0 && cw < win) {
     return { pct: cp, size: cw, point: false };
+  }
+  // No mod: the bridge's file carries Claude Code's own share of the auto-compact
+  // window (2.1.336 and later) and no size, because the status line names none.
+  // When that share is clearly the larger, the session compacts before the
+  // model's window is full, so it leads here too, its window unnamed. With
+  // auto-compact off, or a window as large as the model's, the two figures agree
+  // and the model's stands. A point and a half apart: Claude Code's figure is a
+  // whole number, so less than that can be its rounding alone.
+  if (data.writer !== 'mod' && !num(cw) && num(cp) && cp - data.used_percentage >= 1.5) {
+    return { pct: cp, point: false };
   }
   return undefined;
 }
@@ -2474,9 +2484,10 @@ function contextFigureText(data: ContextStatus, measure: ReturnType<typeof compa
   const modelPct = Math.round(data.used_percentage);
   const ofModel = win > 0 ? ` of the model's ${formatTokenCount(win)} window` : '';
   if (!measure) { return `${modelPct}%${ofModel}`; }
+  const size = measure.size === undefined ? '' : `${formatTokenCount(measure.size)} `;
   const of = measure.point
-    ? `of the ${formatTokenCount(measure.size)} where this session compacts`
-    : `of its ${formatTokenCount(measure.size)} compaction window`;
+    ? `of the ${size}where this session compacts`
+    : `of its ${size}compaction window`;
   return `${Math.round(measure.pct)}% ${of} · ${modelPct}%${ofModel}`;
 }
 
