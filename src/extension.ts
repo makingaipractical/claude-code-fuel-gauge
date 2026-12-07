@@ -2420,9 +2420,10 @@ const COMPACTION_FIELDS = [
  *  belongs to the session, so the copy is not held to a time: the mod writes
  *  only on the main thread's requests, and a long subagent run would otherwise
  *  turn the gauge back to the model's scale mid-session. A copy for another
- *  model window (a /model switch the mod has not seen yet) is not used. The
- *  shares are worked out again from the bridge's own figure, which is the
- *  newer. Anything missing or unreadable leaves the file as it was. */
+ *  model window (a /model switch the mod has not seen yet) is not used, nor
+ *  one that names no window. The shares are worked out again from the bridge's
+ *  own figure, which is the newer. Anything missing or unreadable leaves the
+ *  file as it was. */
 function withModCompaction(data: ContextStatus | undefined): ContextStatus | undefined {
   if (!data || data.writer === 'mod' || data.compaction_window_size !== undefined) { return data; }
   const sid = data.session_id;
@@ -2435,8 +2436,19 @@ function withModCompaction(data: ContextStatus | undefined): ContextStatus | und
   }
   if (!mod || typeof mod !== 'object' || mod.writer !== 'mod' || mod.session_id !== sid) { return data; }
   if (mod.context_window_size !== data.context_window_size) { return data; }
+  // The copy counts only with a window to measure against: a share alone would
+  // be an older figure put in place of the bridge's newer one.
+  const modWindow = mod.compaction_window_size;
+  if (typeof modWindow !== 'number' || !Number.isFinite(modWindow) || modWindow <= 0) { return data; }
+  // A window as large as the model's names nothing smaller. Claude Code's own
+  // share (2.1.336 and later) then stays as the bridge wrote it, with no size,
+  // so it can still lead where Claude Code counts against a smaller window than
+  // the mod reports. The point CLAUDE_AUTOCOMPACT_PCT_OVERRIDE sets is taken
+  // either way.
+  const smaller = modWindow < data.context_window_size;
   const out: ContextStatus = { ...data };
   for (const k of COMPACTION_FIELDS) {
+    if (!smaller && (k === 'compaction_window_size' || k === 'compaction_used_percentage')) { continue; }
     const v = mod[k];
     if (typeof v === 'number' && Number.isFinite(v)) { (out as unknown as Record<string, number>)[k] = v; }
   }

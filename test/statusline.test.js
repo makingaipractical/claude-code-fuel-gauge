@@ -1408,6 +1408,100 @@ async function run(name, fn) {
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
+  await run('mod-copy-with-the-models-window-keeps-claude-codes-share', async (ext) => {
+    // The mod names a window as large as the model's while Claude Code's own
+    // share says the session compacts sooner: the warning must not be lost.
+    compactionCase({
+      drawn: () => ({ used_percentage: 32.5, total_input_tokens: 325000, compaction_used_percentage: 81 }),
+      modCopy: (now) => ({ compaction_window_size: 1000000, compaction_window_source: 'model-default',
+        compaction_used_percentage: 33, writer: 'mod', timestamp: now - 30 }),
+    });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('a mod copy naming the model\'s own window leaves Claude Code\'s share leading',
+      context.text === '🧠 81%' && context.color && context.color.id === 'charts.red',
+      context.text + ' ' + JSON.stringify(context.color));
+    check('and the hover names no size, since that window is not the mod\'s',
+      tipOf(context).includes("Context&nbsp;81% of its compaction window · 33% of the model's 1M window"), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('mod-copy-with-the-models-window-and-equal-shares', async (ext) => {
+    compactionCase({
+      drawn: () => ({ used_percentage: 32.5, total_input_tokens: 325000, compaction_used_percentage: 33 }),
+      modCopy: (now) => ({ compaction_window_size: 1000000, compaction_used_percentage: 33, writer: 'mod', timestamp: now - 30 }),
+    });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('where the mod and Claude Code agree on the model\'s window, the model\'s figure stands',
+      context.text === '🧠 33%' && !tipOf(context).includes('compaction'), context.text + ' ' + tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('mod-copy-without-a-window-is-not-borrowed', async (ext) => {
+    // A share with no window is an older figure; the bridge's own is the newer.
+    compactionCase({
+      drawn: () => ({ used_percentage: 32.5, total_input_tokens: 325000, compaction_used_percentage: 81 }),
+      modCopy: (now) => ({ compaction_used_percentage: 50, writer: 'mod', timestamp: now - 50 * 60 }),
+    });
+    ext.activate(ctx());
+    check('a mod copy with a share and no window does not replace the bridge\'s figure',
+      byId(ID.context).text === '🧠 81%', byId(ID.context).text);
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('mod-file-with-a-share-and-no-window-keeps-the-models-figure', async (ext) => {
+    // The no-window case is for the bridge's file alone: Claude Code's own
+    // share. A file the mod wrote always names the window with the share.
+    compactionCase({ drawn: () => ({ used_percentage: 32.5, total_input_tokens: 325000, compaction_used_percentage: 81, writer: 'mod' }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('a mod-written file with a share and no window shows the model\'s figure',
+      context.text === '🧠 33%' && !tipOf(context).includes('compaction'), context.text + ' ' + tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-alone-the-point-and-a-half-margin', async (ext) => {
+    compactionCase({ drawn: () => ({ used_percentage: 18.5, compaction_used_percentage: 20 }) });
+    ext.activate(ctx());
+    check('a point and a half apart: Claude Code\'s share leads', byId(ID.context).text === '🧠 20%', byId(ID.context).text);
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-alone-under-the-margin', async (ext) => {
+    compactionCase({ drawn: () => ({ used_percentage: 18.6, compaction_used_percentage: 20 }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('1.4 apart: the model\'s figure stands', context.text === '🧠 19%' && !tipOf(context).includes('compaction'),
+      context.text + ' ' + tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-alone-share-over-100', async (ext) => {
+    // Past its compaction point a session can read over 100% of that window.
+    // The number is shown as it comes, in red; it is not the "unreliable" case.
+    compactionCase({ drawn: () => ({ used_percentage: 41.2, total_input_tokens: 412000, compaction_used_percentage: 103 }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('a share over 100 shows as it comes, in red',
+      context.text === '🧠 103%' && context.color && context.color.id === 'charts.red',
+      context.text + ' ' + JSON.stringify(context.color));
+    check('and the hover gives both figures',
+      tipOf(context).includes("Context&nbsp;103% of its compaction window · 41% of the model's 1M window"), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
+  await run('bridge-alone-held-reading-keeps-the-share', async (ext) => {
+    // Right after /compact the bridge holds both figures; the gauge keeps the
+    // one it led with, with the tilde and no colour.
+    compactionCase({ drawn: () => ({ used_percentage: 32.5, total_input_tokens: 0, compaction_used_percentage: 81, context_unknown: true }) });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('the held reading shows the share it led with', context.text === '🧠 ~81%', context.text);
+    check('with no colour', context.color === undefined, context.color && context.color.id);
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
   await run('bridge-borrows-old-mod-copy', async (ext) => {
     // A long subagent run: the mod writes only on the main thread's requests,
     // while the status line keeps refreshing the bridge's file.
