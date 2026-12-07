@@ -149,7 +149,7 @@ The bridge and your own status line cannot both hold the slot. That is a Claude 
 | `fuel-gauge.pollInterval` | 15 | How often to check for updates (seconds) |
 | `fuel-gauge.warningThreshold` | 60 | Context % at which the indicator turns yellow |
 | `fuel-gauge.dangerThreshold` | 80 | Context % at which the indicator turns red |
-| `fuel-gauge.systemOverhead` | 0 | Deprecated, and safe to delete from your settings. A number of tokens to subtract from the context window before working out the percentage. Used only if Claude Code sends no percentage of its own |
+| `fuel-gauge.systemOverhead` | 0 | Deprecated, and safe to delete from your settings. A number of tokens to subtract from the context window before working out the percentage. Used only if Claude Code sends token counts without a percentage of its own |
 | `fuel-gauge.cacheTTL` | `null` (auto) | How long the prompt cache lives, in seconds. Leave it empty and Brain Drain reads the answer from Claude Code's own record. Set `300` (5 minutes) or `3600` (1 hour) only to override that |
 | `fuel-gauge.cacheWarningSeconds` | `null` (off) | Play 3 short beeps when the cache countdown drops below this many seconds. macOS only. Example: `180` for a 3-minute warning |
 | `fuel-gauge.effortStyle` | `text` | Model·effort item: `text` to show it, `off` to hide it |

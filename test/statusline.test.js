@@ -1547,6 +1547,26 @@ async function run(name, fn) {
     if (typeof ext.deactivate === 'function') { ext.deactivate(); }
   });
 
+  await run('compaction-point-from-override-through-a-borrowed-mod-copy', async (ext) => {
+    // The same override, but the file is the bridge's and the point comes from
+    // the mod's copy, whose window is the model's own. The window and share are
+    // not borrowed then; the override point still is (0.11.3 review, finding 1).
+    compactionCase({
+      drawn: () => ({ used_percentage: 30, total_input_tokens: 300000 }),
+      modCopy: (now) => ({ compaction_window_size: 1000000, compaction_threshold: 967000,
+        compaction_window_source: 'model-default', compaction_used_percentage: 30,
+        autocompact_pct_override: 50, compaction_point: 490000, compaction_point_used_percentage: 61,
+        writer: 'mod', timestamp: now - 30 }),
+    });
+    ext.activate(ctx());
+    const context = byId(ID.context);
+    check('an override point in a mod copy naming the model\'s window still leads the gauge',
+      context.text === '🧠 61%', context.text);
+    check('and the hover names that point',
+      tipOf(context).includes("Context&nbsp;61% of the 490K where this session compacts · 30% of the model's 1M window"), tipOf(context));
+    if (typeof ext.deactivate === 'function') { ext.deactivate(); }
+  });
+
   await run('hover-compaction-window-equal', async (ext) => {
     const ws = path.join(TMPROOT, 'work');
     fs.mkdirSync(ws, { recursive: true });
