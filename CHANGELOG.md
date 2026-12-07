@@ -6,6 +6,7 @@ All notable changes to Brain Drain for Claude Code (called Claude Code Fuel Gaug
 
 - When the Brain Drain mod's copy of a session names a compaction window as large as the model's, and Claude Code's own status-line percentage (2.1.336 and later) is clearly the larger figure, the status bar now leads with Claude Code's, as it does without the mod. Before, the mod's copy won and the bar showed the share of the model's window, in green, for a session Claude Code counted against a smaller one. A mod copy that names no window is no longer used at all.
 - The README names the reading over 100% (the share of a compaction window the session is past, shown as it comes, in red), and says the usage limits appear for Pro, Max and Ultra subscribers, as Claude Code's status line documentation now does.
+- The `fuel-gauge.systemOverhead` setting's text says when a value still takes effect: when Claude Code sends token counts without a percentage. It no longer ties the status line's percentage to 2.1.336 alone, and the README's v0.9.0 note points on to what Claude Code 2.1.336 changed.
 
 ## v0.11.2 — 2026-12-07
 
