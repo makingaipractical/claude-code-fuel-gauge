@@ -2,6 +2,11 @@
 
 All notable changes to Brain Drain for Claude Code (called Claude Code Fuel Gauge up to v0.9.1).
 
+## Unreleased
+
+- When the Brain Drain mod's copy of a session names a compaction window as large as the model's, and Claude Code's own status-line percentage (2.1.336 and later) is clearly the larger figure, the status bar now leads with Claude Code's, as it does without the mod. Before, the mod's copy won and the bar showed the share of the model's window, in green, for a session Claude Code counted against a smaller one. A mod copy that names no window is no longer used at all.
+- The README names the reading over 100% (the share of a compaction window the session is past, shown as it comes, in red), and says the usage limits appear for Pro, Max and Ultra subscribers, as Claude Code's status line documentation now does.
+
 ## v0.11.2 — 2026-12-07
 
 - Ready for Claude Code 2.1.336, where the status line's `used_percentage` counts against the auto-compact window instead of the model's full window. The bridge now works the context figure out itself from the tokens in the window (`total_input_tokens / context_window_size`), so `used_percentage` in its session files stays the share of the model's window on every Claude Code version. On 2.1.336 and later, Claude Code's own figure is written beside it as `compaction_used_percentage`. The check that flags an impossible reading now tests the full-window figure. On 2.1.336 the old bridge would have flagged a session whose share of the auto-compact window read over 100% as an impossible window when nothing was wrong. Before Claude Code 2.1.132, `total_input_tokens` counted the whole session, so for those versions the bridge passes Claude Code's figure through as before. If you already run Claude Code 2.1.336 or later without the mod, `used_percentage` in the session file goes back on upgrade to the share of the model's whole window it was before 2.1.336. The status bar goes on showing Claude Code's figure wherever that is clearly the larger of the two (see the entry on sessions without the mod, below).

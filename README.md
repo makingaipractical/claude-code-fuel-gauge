@@ -57,6 +57,7 @@ Brain Drain shows up to four readouts, right-aligned, in this order: `🧠 34%` 
 How full the context window is, updated live and colour-coded green → yellow → red. It also covers `claude` sessions in the integrated terminal, which Claude Code's own indicator did not when I checked in August 2026.
 
 - **Active** — `🧠 34%`, coloured by your thresholds
+- **Over 100%** — `🧠 103%`, in red: the share of the window the session compacts against, when Claude Code or the Brain Drain mod reports the session past it. The number is shown as it comes; this is not the Unreliable state below
 - **Stale** — the percentage with no colour: no update for over an hour, so the session is treated as abandoned. The usage limits are hidden too, because old limit numbers mislead.
 - **Reading paused** — `~42%`, no colour: right after `/compact` Claude Code reports an empty context window until your next turn, so the gauge holds the last number it had and marks it with a tilde rather than dropping to a green 0%
 - **Unreliable** — `NN%` with a warning icon and no colour: Claude Code reported a context window smaller than the tokens already in it, which cannot be true. The number is shown as it works out, not corrected; the hover explains.
@@ -138,8 +139,8 @@ The bridge and your own status line cannot both hold the slot. That is a Claude 
   the first run pops Apple's "Install command line developer tools?" dialog. Install them once with
   `xcode-select --install` and the gauge works from then on.
 - Built and tested on macOS. On Linux the bridge runs: it writes its session files in a dev container on Ubuntu 24.04. I have not yet seen the gauge draw there. Windows is untested; the bridge is a bash script, so at minimum it needs a `bash` on the path.
-- Usage limits display: a Claude subscription plan (Pro/Max). API-key sessions don't have these limits, so the display stays hidden.
-- Usage limits on a **Team plan**: Claude Code's status line documentation lists the limit figures for Pro and Max only ([statusline docs](https://code.claude.com/docs/en/statusline)), and Team users have reported them missing or intermittent ([claude-code#84995](https://github.com/anthropics/claude-code/issues/84995)). The limit items may stay hidden there, and the hover lines empty. Everything else works normally.
+- Usage limits display: a Claude subscription plan (Pro, Max or Ultra). API-key sessions don't have these limits, so the display stays hidden.
+- Usage limits on a **Team plan**: Claude Code's status line documentation says the limit figures appear "only for claude.ai Pro, Max, and Ultra subscribers, or behind a Claude apps gateway that sets a spend limit for you" ([statusline docs](https://code.claude.com/docs/en/statusline)), which leaves Team out, and Team users have reported them missing or intermittent ([claude-code#84995](https://github.com/anthropics/claude-code/issues/84995)). The limit items may stay hidden there, and the hover lines empty. Everything else works normally.
 
 ## Settings
 

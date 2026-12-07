@@ -94,7 +94,7 @@
         "fuel-gauge.showUsage": {
           "type": "boolean",
           "default": true,
-          "description": "Show your Claude plan's usage limits in the status bar: the session (5-hour) limit with its reset time, and the weekly limit, as two items coloured yellow from 70% used and red from 90%. Their hover and the gauge's hover give the reset times in full. Only available on subscription plans (Pro/Max), once Claude Code reports limit data."
+          "description": "Show your Claude plan's usage limits in the status bar: the session (5-hour) limit with its reset time, and the weekly limit, as two items coloured yellow from 70% used and red from 90%. Their hover and the gauge's hover give the reset times in full. Only available on subscription plans (Pro, Max or Ultra), once Claude Code reports limit data."
         },
         "fuel-gauge.manageStatusLine": {
           "type": "boolean",
